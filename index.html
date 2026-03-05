@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="応接室予約システム - リアルタイム同期対応">
+  <title>応接室予約システム</title>
+  
+  <!-- Supabase JS Client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  
+  <!-- EmailJS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+  
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- ========== ヘッダー ========== -->
+  <header class="app-header">
+    <div class="header-left">
+      <h1><i class="fas fa-building"></i> 応接室予約システム</h1>
+    </div>
+    <div class="header-right">
+      <button class="btn-admin" id="btn-admin" title="管理者ログイン">
+        <i class="fas fa-shield-alt"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ========== メインコンテナ ========== -->
+  <main class="app-container">
+
+    <!-- ===== 予約状況画面（ガントチャート） ===== -->
+    <section id="screen-main" class="screen active">
+      <div class="screen-header">
+        <h2><i class="fas fa-calendar-alt"></i> 予約状況</h2>
+        <div class="header-actions">
+          <button class="btn-primary" id="btn-new-booking">
+            <i class="fas fa-plus-circle"></i> 新規予約
+          </button>
+          <button class="btn-secondary" id="btn-print">
+            <i class="fas fa-print"></i> 印刷
+          </button>
+        </div>
+      </div>
+
+      <!-- ガントチャートナビゲーション -->
+      <div class="gantt-nav">
+        <button class="btn-nav" id="btn-prev-day"><i class="fas fa-chevron-left"></i> 昨日</button>
+        <div class="current-date" id="current-date-display">2026年3月3日（月）</div>
+        <button class="btn-nav" id="btn-today">📅 今日</button>
+        <button class="btn-nav" id="btn-next-day">翌日 <i class="fas fa-chevron-right"></i></button>
+      </div>
+
+      <!-- ガントチャート -->
+      <div class="gantt-chart-wrapper">
+        <div id="gantt-chart"></div>
+      </div>
+    </section>
+
+    <!-- ===== 新規予約画面 ===== -->
+    <section id="screen-booking" class="screen">
+      <div class="screen-header">
+        <h2><i class="fas fa-edit"></i> 新規予約</h2>
+        <button class="btn-close" id="btn-close-booking">
+          <i class="fas fa-times"></i> 閉じる
+        </button>
+      </div>
+
+      <form id="booking-form" class="booking-form">
+        <!-- 部屋選択 -->
+        <div class="form-group">
+          <label for="room-select">
+            <i class="fas fa-door-open"></i> 部屋 <span class="required">*</span>
+          </label>
+          <select id="room-select" required>
+            <option value="">選択してください</option>
+            <option value="社長応接室">社長応接室</option>
+            <option value="応接１">応接１</option>
+            <option value="応接２">応接２</option>
+            <option value="応接３">応接３</option>
+            <option value="会議室">会議室</option>
+            <option value="エントランス">エントランス</option>
+          </select>
+        </div>
+
+        <!-- カレンダー -->
+        <div class="form-group">
+          <label>
+            <i class="fas fa-calendar"></i> 予約日（複数選択可） <span class="required">*</span>
+          </label>
+          <div id="calendar-container"></div>
+          <div id="selected-dates-badges" class="date-badges"></div>
+        </div>
+
+        <!-- 時刻選択 -->
+        <div class="form-row">
+          <div class="form-group">
+            <label for="start-time">
+              <i class="fas fa-clock"></i> 開始時刻 <span class="required">*</span>
+            </label>
+            <select id="start-time" required></select>
+          </div>
+          <div class="form-group">
+            <label for="end-time">
+              <i class="fas fa-clock"></i> 終了時刻 <span class="required">*</span>
+            </label>
+            <select id="end-time" required></select>
+          </div>
+        </div>
+
+        <!-- 予約者・来客情報 -->
+        <div class="form-group">
+          <label for="booker-name">
+            <i class="fas fa-user"></i> 予約者名 <span class="required">*</span>
+          </label>
+          <input type="text" id="booker-name" placeholder="例: 田中 太郎" required>
+        </div>
+
+        <div class="form-group">
+          <label for="client-name">
+            <i class="fas fa-building"></i> 来客社名 <span class="required">*</span>
+          </label>
+          <input type="text" id="client-name" placeholder="例: 株式会社サンプル" required>
+        </div>
+
+        <div class="form-group">
+          <label for="people-count">
+            <i class="fas fa-users"></i> 使用人数（任意）
+          </label>
+          <input type="number" id="people-count" min="1" max="99" placeholder="例: 5">
+        </div>
+
+        <!-- 送信ボタン -->
+        <div class="form-actions">
+          <button type="submit" class="btn-submit">
+            <i class="fas fa-check-circle"></i> 予約する
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ===== 管理者ログイン画面 ===== -->
+    <section id="screen-admin-login" class="screen">
+      <div class="screen-header">
+        <h2><i class="fas fa-shield-alt"></i> 管理者ログイン</h2>
+        <button class="btn-close" id="btn-close-admin-login">
+          <i class="fas fa-times"></i> 閉じる
+        </button>
+      </div>
+
+      <form id="admin-login-form" class="admin-login-form">
+        <div class="form-group">
+          <label for="admin-password">
+            <i class="fas fa-lock"></i> パスワード
+          </label>
+          <div class="password-input-wrapper">
+            <input type="password" id="admin-password" placeholder="管理者パスワードを入力" required>
+            <button type="button" class="btn-toggle-password" id="btn-toggle-password">
+              <i class="fas fa-eye"></i>
+            </button>
+          </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn-submit">
+            <i class="fas fa-sign-in-alt"></i> ログイン
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ===== 管理者ダッシュボード ===== -->
+    <section id="screen-admin-dashboard" class="screen">
+      <div class="screen-header">
+        <h2><i class="fas fa-chart-line"></i> 管理者ダッシュボード</h2>
+        <button class="btn-logout" id="btn-logout">
+          <i class="fas fa-sign-out-alt"></i> ログアウト
+        </button>
+      </div>
+
+      <!-- 統計カード -->
+      <div class="stats-cards">
+        <div class="stat-card">
+          <div class="stat-icon"><i class="fas fa-calendar-check"></i></div>
+          <div class="stat-info">
+            <div class="stat-label">今月の予約件数</div>
+            <div class="stat-value" id="stat-total-reservations">0</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon"><i class="fas fa-percentage"></i></div>
+          <div class="stat-info">
+            <div class="stat-label">今月の稼働率</div>
+            <div class="stat-value" id="stat-utilization-rate">0%</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon"><i class="fas fa-trophy"></i></div>
+          <div class="stat-info">
+            <div class="stat-label">人気部屋</div>
+            <div class="stat-value" id="stat-popular-room">-</div>
+          </div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon"><i class="fas fa-ban"></i></div>
+          <div class="stat-info">
+            <div class="stat-label">今月のキャンセル数</div>
+            <div class="stat-value" id="stat-cancellations">0</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- タブ -->
+      <div class="admin-tabs">
+        <button class="admin-tab active" data-tab="reservations">
+          <i class="fas fa-list"></i> 予約一覧
+        </button>
+        <button class="admin-tab" data-tab="cancellations">
+          <i class="fas fa-history"></i> キャンセル履歴
+        </button>
+      </div>
+
+      <!-- タブコンテンツ: 予約一覧 -->
+      <div id="tab-reservations" class="tab-content active">
+        <div class="table-wrapper">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>日付</th>
+                <th>部屋</th>
+                <th>時刻</th>
+                <th>予約者</th>
+                <th>来客社名</th>
+                <th>人数</th>
+              </tr>
+            </thead>
+            <tbody id="reservations-table-body">
+              <tr><td colspan="6" class="no-data">予約データがありません</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- タブコンテンツ: キャンセル履歴 -->
+      <div id="tab-cancellations" class="tab-content">
+        <div class="table-wrapper">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>キャンセル日時</th>
+                <th>日付</th>
+                <th>部屋</th>
+                <th>時刻</th>
+                <th>予約者</th>
+                <th>来客社名</th>
+              </tr>
+            </thead>
+            <tbody id="cancellations-table-body">
+              <tr><td colspan="6" class="no-data">キャンセル履歴がありません</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ========== 予約詳細モーダル ========== -->
+  <div id="booking-detail-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3><i class="fas fa-info-circle"></i> 予約詳細</h3>
+        <button class="modal-close" id="modal-close">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-footer">
+        <button class="btn-cancel-booking" id="btn-cancel-booking">
+          <i class="fas fa-trash-alt"></i> 予約をキャンセル
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== 印刷モーダル ========== -->
+  <div id="print-modal" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3><i class="fas fa-print"></i> 印刷プレビュー</h3>
+        <button class="modal-close" id="print-modal-close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="print-date-select">印刷する日付を選択</label>
+          <input type="date" id="print-date-select" class="date-input">
+        </div>
+        <button class="btn-primary" id="btn-execute-print">
+          <i class="fas fa-print"></i> 印刷プレビュー
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ローディング ========== -->
+  <div id="loading-overlay" class="loading-overlay">
+    <div class="spinner"></div>
+    <p>読み込み中...</p>
+  </div>
+
+  <!-- ========== JavaScript ========== -->
+  <script src="js/config.js"></script>
+  <script src="js/supabase-client.js"></script>
+  <script src="js/email.js"></script>
+  <script src="js/calendar.js"></script>
+  <script src="js/gantt.js"></script>
+  <script src="js/print.js"></script>
+  <script src="js/app.js"></script>
+
+  <script>
+    console.log('🚀 Stage 3: アプリケーション起動');
+    console.log('⏰ 予約時間: 7:00〜18:00（30分刻み）');
+    console.log('📅 表示モード: 日単位（平日のみ）');
+    console.log('🔐 管理者パスワード: Shinwa_417');
+  </script>
+
+</body>
+</html>
